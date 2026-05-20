@@ -1,0 +1,154 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ========== Helper Functions ==========
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && getUserRole() == 'admin';
+    }
+    
+    function isTechnician() {
+      return isAuthenticated() && 
+             (getUserRole() == 'technician' || getUserRole() == 'both');
+    }
+    
+    function isClient() {
+      return isAuthenticated() && 
+             (getUserRole() == 'client' || getUserRole() == 'both');
+    }
+
+    // ========== Users Collection ==========
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) || isAdmin();
+      allow update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ========== Technicians Collection ==========
+    match /technicians/{technicianId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(technicianId) || isAdmin();
+      allow update: if isOwner(technicianId) || isAdmin();
+      allow delete: if isOwner(technicianId) || isAdmin();
+    }
+
+    // ========== Clients Collection ==========
+    match /clients/{clientId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(clientId) || isAdmin();
+      allow update: if isOwner(clientId) || isAdmin();
+      allow delete: if isOwner(clientId) || isAdmin();
+    }
+
+    // ========== Services Collection ==========
+    match /services/{serviceId} {
+      allow read: if isAuthenticated();
+      allow create: if isTechnician() || isAdmin();
+      allow update, delete: if (isAuthenticated() && 
+                               request.auth.uid == resource.data.technicianId) || isAdmin();
+    }
+
+    // ========== Service Requests Collection ==========
+    match /service_requests/{requestId} {
+      allow read: if isAuthenticated() && 
+                     (request.auth.uid == resource.data.clientId ||
+                      request.auth.uid == resource.data.technicianId);
+      allow create: if isClient();
+      allow update: if isAuthenticated() && 
+                       (request.auth.uid == resource.data.clientId ||
+                        request.auth.uid == resource.data.technicianId);
+      allow delete: if isAuthenticated() && 
+                       request.auth.uid == resource.data.clientId;
+    }
+
+    // ========== Requests Collection ==========
+    match /requests/{requestId} {
+      allow read: if isAuthenticated() && 
+                     (request.auth.uid == resource.data.clientId ||
+                      request.auth.uid == resource.data.technicianId);
+      allow create: if isClient();
+      allow update: if isAuthenticated() && 
+                       (request.auth.uid == resource.data.clientId ||
+                        request.auth.uid == resource.data.technicianId);
+      allow delete: if isAuthenticated() && 
+                       request.auth.uid == resource.data.clientId;
+    }
+
+    // ========== Escrow Payments Collection ==========
+    match /escrow_payments/{paymentId} {
+      allow read: if isAuthenticated() && 
+                     (request.auth.uid == resource.data.clientId ||
+                      request.auth.uid == resource.data.technicianId);
+      allow create: if isClient();
+      allow update: if isAuthenticated() && 
+                       (request.auth.uid == resource.data.clientId ||
+                        request.auth.uid == resource.data.technicianId);
+      allow delete: if false;
+    }
+
+    // ========== Reviews Collection ==========
+    match /reviews/{reviewId} {
+      allow read: if isAuthenticated();
+      allow create: if isClient();
+      allow update: if isAuthenticated() && 
+                       request.auth.uid == resource.data.clientId;
+      allow delete: if false;
+    }
+
+    // ========== Notifications Collection ==========
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && 
+                     request.auth.uid == resource.data.userId;
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && 
+                       request.auth.uid == resource.data.userId;
+      allow delete: if isAuthenticated() && 
+                       request.auth.uid == resource.data.userId;
+    }
+
+    // ========== Chats Collection ==========
+    match /chats/{chatId} {
+      allow read: if isAuthenticated() && 
+                     request.auth.uid in resource.data.participants;
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && 
+                       request.auth.uid in resource.data.participants;
+      allow delete: if false;
+      
+      match /messages/{messageId} {
+        allow read: if isAuthenticated() && 
+                       request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        allow create: if isAuthenticated() && 
+                         request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        allow update, delete: if isAuthenticated() && 
+                                 request.auth.uid == resource.data.senderId;
+      }
+    }
+
+    // ========== Ads Collection ==========
+    match /ads/{adId} {
+      allow read: if isAuthenticated();
+      allow create: if isTechnician() || isAdmin();
+      allow update, delete: if (isAuthenticated() && 
+                               request.auth.uid == resource.data.technicianId) || isAdmin();
+    }
+
+    // ========== Admin Collection ==========
+    match /admin/{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

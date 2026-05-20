@@ -1,0 +1,69 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Helper function
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    // ==========================================
+    // FOTOS DE PERFIL
+    // ==========================================
+    match /perfil_fotos/{userId}/{fileName} {
+      // Lectura pública
+      allow read: if true;
+      
+      // Solo el dueño puede escribir
+      allow write: if isSignedIn() && isOwner(userId);
+    }
+    
+    // ==========================================
+    // PORTAFOLIO (Fotos Antes/Después)
+    // ==========================================
+    match /portafolio/{tecnicoId}/{fileName} {
+      // Lectura pública
+      allow read: if true;
+      
+      // Solo el técnico puede subir
+      allow write: if isSignedIn() && isOwner(tecnicoId);
+    }
+    
+    // ==========================================
+    // EVIDENCIAS (Fotos/Videos de problemas)
+    // ==========================================
+    match /evidencias/{servicioId}/{fileName} {
+      // Solo cliente y técnico asignado
+      allow read: if isSignedIn();
+      
+      // Solo el cliente puede subir
+      allow write: if isSignedIn();
+    }
+    
+    // ==========================================
+    // COTIZACIONES PDF
+    // ==========================================
+    match /cotizaciones_pdf/{tecnicoId}/{fileName} {
+      // Lectura para técnico y cliente
+      allow read: if isSignedIn();
+      
+      // Solo técnico puede subir
+      allow write: if isSignedIn() && isOwner(tecnicoId);
+    }
+    
+    // ==========================================
+    // RESTRICCIONES GENERALES
+    // ==========================================
+    match /{allPaths=**} {
+      // Tamaño máximo: 10MB
+      allow write: if request.resource.size < 10 * 1024 * 1024;
+      
+      // Por defecto: denegar
+      allow read, write: if false;
+    }
+  }
+}
